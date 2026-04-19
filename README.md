@@ -7,6 +7,8 @@
 
 FortiLens, 10–50 FortiGate cihazından gelen syslog verilerini merkezi olarak toplayıp anlık analiz eden, **SIEM değil operasyonel izleme** odaklı bir platformdur. Tek bir Docker Compose stack olarak kurulur, harici SaaS bağımlılığı yoktur.
 
+![FortiLens Dashboard](docs/screenshots/dashboard.png)
+
 ---
 
 ## Özellikler
