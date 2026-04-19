@@ -94,7 +94,7 @@ export default function TrafficAnalysis() {
               </Pie>
               <Tooltip formatter={(v: number, name: string) => [fmt(v), name]}
                 contentStyle={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8 }} />
-              <Legend formatter={(v: string) => v.length > 16 ? v.slice(0, 16) + '…' : v}
+              <Legend formatter={(v: string) => !v ? '—' : (v.length > 16 ? v.slice(0, 16) + '…' : v)}
                 iconType="circle" iconSize={10} />
             </PieChart>
           </ResponsiveContainer>

@@ -38,7 +38,7 @@ export default function PolicyAnalysis() {
     .sort((a, b) => b[sort] - a[sort])
 
   const topChart = filtered.slice(0, 10).map(p => ({
-    name: p.policy_name.length > 20 ? p.policy_name.slice(0, 20) + '…' : p.policy_name,
+    name: !p.policy_name ? '—' : (p.policy_name.length > 20 ? p.policy_name.slice(0, 20) + '…' : p.policy_name),
     hits: p.hits,
     blocked: p.blocked,
     allowed: p.allowed,

@@ -83,7 +83,7 @@ export default function Dashboard() {
     api.get('/dashboard/device-traffic',{ params: p }).then(r => setDevTraffic(r.data))
     api.get('/dashboard/action-trend',  { params: p }).then(r => setActionTrend(r.data))
     api.get('/dashboard/recent-threats',{ params: { device_id: selectedDevice, limit: 8 } }).then(r => setThreats(r.data))
-    api.get('/security/severity-dist',  { params: p }).then(r => setSeverity(r.data))
+    api.get('/security/severity',  { params: p }).then(r => setSeverity(r.data)).catch(() => {})
     api.get('/devices').then(r => setDevices(r.data))
     setLastRefresh(new Date())
   }, [selectedDevice, dateP])
@@ -370,7 +370,7 @@ export default function Dashboard() {
                   ))}
                 </Pie>
                 <Tooltip formatter={(v: number) => v.toLocaleString()} contentStyle={TOOLTIP_STYLE} />
-                <Legend formatter={(v: string) => v.length > 18 ? v.slice(0, 18) + '…' : v}
+                <Legend formatter={(v: string) => !v ? '—' : (v.length > 18 ? v.slice(0, 18) + '…' : v)}
                   wrapperStyle={{ fontSize: 11, color: '#9CA3AF' }} />
               </PieChart>
             </ResponsiveContainer>
