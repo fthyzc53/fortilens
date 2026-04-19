@@ -1,0 +1,115 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: #F8FAFC;
+  color: #1E293B;
+  min-height: 100vh;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #F1F5F9; }
+::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* Selection */
+::selection {
+  background-color: rgba(220, 38, 38, 0.18);
+  color: #0F172A;
+}
+
+/* Utility classes — light theme (v1.4 firewall red accent) */
+@layer components {
+  .card {
+    @apply bg-white border border-slate-200 rounded-xl shadow-panel;
+  }
+  .card-solid {
+    @apply bg-white border border-slate-200 rounded-xl shadow-panel;
+  }
+  .card-hover {
+    @apply transition-all duration-200 hover:border-slate-300 hover:shadow-md;
+  }
+  .kpi-value {
+    @apply font-mono text-3xl font-bold text-slate-900 tabular-nums;
+  }
+  .kpi-label {
+    @apply text-xs uppercase tracking-widest text-slate-500 font-semibold;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border;
+  }
+  .badge-critical { @apply bg-red-50 text-red-700 border-red-200; }
+  .badge-high     { @apply bg-orange-50 text-orange-700 border-orange-200; }
+  .badge-medium   { @apply bg-amber-50 text-amber-700 border-amber-200; }
+  .badge-low      { @apply bg-slate-100 text-slate-600 border-slate-200; }
+  .badge-info     { @apply bg-blue-50 text-blue-700 border-blue-200; }
+  .badge-success  { @apply bg-emerald-50 text-emerald-700 border-emerald-200; }
+  .btn-primary {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors;
+  }
+  .input-dark {
+    @apply w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#DC2626] focus:border-[#DC2626] transition-shadow;
+  }
+  .table-dark {
+    @apply w-full text-sm text-slate-700;
+  }
+  .table-dark thead { @apply bg-slate-50 text-xs uppercase tracking-wider text-slate-500 font-semibold; }
+  .table-dark tbody tr { @apply border-t border-slate-200 hover:bg-slate-50 transition-colors; }
+  .table-dark th { @apply px-4 py-2.5 text-left font-semibold; }
+  .table-dark td { @apply px-4 py-2.5; }
+}
+
+/* Native form elements — light theme defaultları */
+select, option {
+  background-color: #FFFFFF;
+  color: #0F172A;
+}
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+input[type="month"],
+input[type="week"] {
+  color-scheme: light;
+}
+/* Inline code blokları */
+code, kbd, pre, samp {
+  background-color: #F1F5F9;
+  color: #0F172A;
+  border: 1px solid #E2E8F0;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+/* Placeholder global */
+::placeholder { color: #94A3B8; opacity: 1; }
+:-ms-input-placeholder { color: #94A3B8; }
+::-ms-input-placeholder { color: #94A3B8; }
+
+/* Chart overrides — recharts tooltips (light) */
+.recharts-default-tooltip {
+  background-color: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 8px !important;
+  color: #1E293B !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+}
+.recharts-tooltip-label { color: #475569 !important; }
+.recharts-text { fill: #64748B !important; }
+
+/* Leaflet light mode default (override yok) */
+.leaflet-container { background: #F1F5F9 !important; }
