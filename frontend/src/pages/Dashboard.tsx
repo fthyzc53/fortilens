@@ -9,6 +9,7 @@ import { useDeviceStore } from '../store/deviceStore'
 import { fmtBytes, fmtDate, fmtHour } from '../utils/fmt'
 import { RefreshCw, Wifi, WifiOff, ChevronDown, TrendingUp, TrendingDown, Activity, Shield, Users as UsersIcon, Database } from 'lucide-react'
 import DateFilter, { DateParams } from '../components/DateFilter'
+import { KpiSkeleton } from '../components/Skeleton'
 
 const fmt = fmtBytes
 
@@ -35,12 +36,12 @@ function KpiCard({ label, value, sub, tone, icon: Icon, trend }: {
         <span className="kpi-label">{label}</span>
         {Icon && <Icon size={14} className="text-slate-400 group-hover:text-slate-600 transition-colors" />}
       </div>
-      <div className="flex items-end gap-2">
-        <p className={`kpi-value ${color}`}>{value}</p>
-        {trend === 'up'   && <TrendingUp   size={14} className="text-emerald-600 mb-2" />}
-        {trend === 'down' && <TrendingDown size={14} className="text-[#DC2626] mb-2" />}
+      <div className="flex items-end gap-2 min-w-0">
+        <p className={`kpi-value ${color} truncate`} title={String(value)}>{value}</p>
+        {trend === 'up'   && <TrendingUp   size={14} className="text-emerald-600 mb-2 shrink-0" />}
+        {trend === 'down' && <TrendingDown size={14} className="text-[#DC2626] mb-2 shrink-0" />}
       </div>
-      {sub && <p className="text-[11px] text-slate-500 mt-1">{sub}</p>}
+      {sub && <p className="text-[11px] text-slate-500 mt-1 truncate" title={sub}>{sub}</p>}
     </div>
   )
 }
@@ -132,16 +133,24 @@ export default function Dashboard() {
       </div>
 
       {/* ── KPI Kartları ── */}
-      {stats && (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <KpiCard label="Toplam Oturum"  value={stats.total_sessions?.toLocaleString()} icon={Activity} />
-          <KpiCard label="Engellenen"     value={stats.blocked?.toLocaleString()} tone="accent"
-            sub={`%${blockRate} engel oranı`} icon={Shield} trend="down" />
-          <KpiCard label="Toplam Trafik"  value={fmt(stats.total_bytes || 0)} tone="blue" icon={Database} />
-          <KpiCard label="Benzersiz IP"   value={stats.unique_ips?.toLocaleString()} icon={UsersIcon} />
-          <KpiCard label="Kullanıcılar"   value={stats.unique_users?.toLocaleString()} tone="green" icon={UsersIcon} />
-        </div>
-      )}
+      <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
+        {stats ? (
+          <>
+            <KpiCard label="Toplam Oturum"  value={stats.total_sessions?.toLocaleString()} icon={Activity} />
+            <KpiCard label="Engellenen"     value={stats.blocked?.toLocaleString()} tone="accent"
+              sub={`%${blockRate} engel oranı`} icon={Shield} trend="down" />
+            <KpiCard label="Toplam Trafik"  value={fmt(stats.total_bytes || 0)} tone="blue" icon={Database}
+              sub="LAN+WAN+IPsec" />
+            <KpiCard label="WAN Egress"     value={fmt(stats.wan_egress_bytes || 0)} tone="amber" icon={Database}
+              sub="Sadece internet" />
+            <KpiCard label="Benzersiz IP"   value={stats.unique_ips?.toLocaleString()} icon={UsersIcon} />
+            <KpiCard label="Kullanıcılar"   value={stats.unique_users?.toLocaleString()} tone="green" icon={UsersIcon} />
+          </>
+        ) : (
+          // İlk yükleme — KPI iskelet kartları
+          Array.from({ length: 6 }).map((_, i) => <KpiSkeleton key={i} />)
+        )}
+      </div>
 
       {/* ── Cihaz durumu ── */}
       <div className="card">
@@ -165,7 +174,7 @@ export default function Dashboard() {
         {devicesOpen && <div className="px-5 pb-5 pt-1">
           {devices.length === 0 ? (
             <p className="text-sm text-ink-400 text-center py-4">
-              Henüz cihaz yok — FortiGate'inizi FortiLens sunucunuzun <span className="font-mono text-ink-200">:514/UDP</span> portuna yönlendirin.
+              Henüz cihaz yok — FortiGate'inizi <span className="font-mono text-ink-200">&lt;FortiLens-IP&gt;:514</span> UDP adresine syslog yönlendirin.
             </p>
           ) : (
             <div className={`grid gap-3 ${locationKeys.length > 0 ? `grid-cols-1 sm:grid-cols-${Math.min(locationKeys.length + (ungroupedDevices.length > 0 ? 1 : 0), 4)}` : 'grid-cols-1'}`}>

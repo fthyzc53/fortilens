@@ -13,6 +13,7 @@ from ..core.database import AsyncSessionLocal
 from ..models.alert_rule import AlertRule, AlertLog
 from .clickhouse import get_metric_value
 from .email import send_alert_email
+from .webhook import send_slack, send_teams, send_generic_webhook
 
 logger = logging.getLogger(__name__)
 scheduler = AsyncIOScheduler()
@@ -42,7 +43,25 @@ async def check_alert_rules():
                     f"Pencere: son {rule.window_minutes} dakika\n"
                     f"Zaman: {datetime.utcnow().isoformat()}\n"
                 )
-                await send_alert_email(rule.email, subject, body)
+
+                # Tüm aktif kanallar paralel — biri başarısız olsa diğerleri devam etsin
+                if rule.email:
+                    await send_alert_email(rule.email, subject, body)
+                if getattr(rule, 'slack_webhook', None):
+                    await send_slack(rule.slack_webhook, subject, body)
+                if getattr(rule, 'teams_webhook', None):
+                    await send_teams(rule.teams_webhook, subject, body)
+                if getattr(rule, 'generic_webhook', None):
+                    await send_generic_webhook(rule.generic_webhook, {
+                        'rule_id':        rule.id,
+                        'rule_name':      rule.name,
+                        'device_id':      rule.device_id,
+                        'metric':         rule.metric,
+                        'value':          value,
+                        'threshold':      rule.threshold,
+                        'window_minutes': rule.window_minutes,
+                        'triggered_at':   datetime.utcnow().isoformat(),
+                    })
 
                 async with AsyncSessionLocal() as db:
                     # last_triggered güncelle

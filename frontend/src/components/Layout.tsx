@@ -79,23 +79,29 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900">
+      {/* Skip-to-content link — klavye/screen reader kullanıcıları için */}
+      <a href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-white focus:text-ink-100 focus:px-3 focus:py-2 focus:rounded-lg focus:shadow-lg focus:border focus:border-accent focus:outline-none">
+        İçeriğe atla
+      </a>
+
       {/* Sidebar — Derin kor kırmızı (v1.4) */}
-      <aside className="w-60 flex flex-col flex-shrink-0 bg-[#7F1D1D] border-r border-red-950">
+      <aside aria-label="Ana navigasyon" className="w-60 flex flex-col flex-shrink-0 bg-[#7F1D1D] border-r border-red-950">
         {/* Logo */}
-        <div
-          className="px-5 py-4 border-b border-red-950/60 cursor-pointer hover:bg-[#991B1B] transition-colors"
+        <button type="button"
           onClick={handleLogoClick}
-          title="Dashboard">
+          aria-label="Dashboard ana sayfasına git"
+          className="w-full text-left px-5 py-4 border-b border-red-950/60 hover:bg-[#991B1B] transition-colors focus:outline-none focus:ring-2 focus:ring-white/40 focus:ring-inset">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center">
-              <Shield className="text-white" size={18} />
+              <Shield className="text-white" size={18} aria-hidden="true" />
             </div>
             <div>
               <div className="text-white font-bold text-sm tracking-tight">FortiLens</div>
-              <div className="text-red-200/70 text-[10px] uppercase tracking-widest">Analyzer</div>
+              <div className="text-white/70 text-[10px] uppercase tracking-widest">Analyzer</div>
             </div>
           </div>
-        </div>
+        </button>
 
         {/* Navigasyon */}
         <nav className="flex-1 p-3 overflow-y-auto space-y-4">
@@ -107,14 +113,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                     const active = location.pathname === path
                     return (
                       <Link key={path} to={path}
+                        aria-current={active ? 'page' : undefined}
                         className={clsx(
-                          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all relative',
+                          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all relative focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-inset',
                           active
                             ? 'bg-white/15 text-white'
-                            : 'text-red-100/80 hover:bg-white/10 hover:text-white'
+                            : 'text-white/85 hover:bg-white/10 hover:text-white'
                         )}>
-                        {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-white rounded-r" />}
-                        <Icon size={16} /> {label}
+                        {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-white rounded-r" aria-hidden="true" />}
+                        <Icon size={16} aria-hidden="true" /> {label}
                       </Link>
                     )
                   })}
@@ -125,28 +132,32 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             const isOpen = openGroups[group.label] ?? true
             const hasActive = group.items.some(i => i.path === location.pathname)
 
+            const groupId = `nav-group-${gi}`
             return (
               <div key={gi}>
                 <button
                   onClick={() => toggleGroup(group.label!)}
-                  className="w-full flex items-center justify-between px-3 py-1 text-[10px] uppercase tracking-[0.15em] font-bold text-red-200/60 hover:text-white transition-colors">
+                  aria-expanded={isOpen}
+                  aria-controls={groupId}
+                  className="w-full flex items-center justify-between px-3 py-1 text-[11px] uppercase tracking-[0.15em] font-bold text-white/75 hover:text-white transition-colors focus:outline-none focus:text-white">
                   <span className={clsx(hasActive && 'text-white')}>{group.label}</span>
-                  <ChevronDown size={11} className={clsx('transition-transform', isOpen ? '' : '-rotate-90')} />
+                  <ChevronDown size={11} aria-hidden="true" className={clsx('transition-transform', isOpen ? '' : '-rotate-90')} />
                 </button>
                 {isOpen && (
-                  <div className="mt-1 space-y-0.5">
+                  <div id={groupId} className="mt-1 space-y-0.5">
                     {group.items.map(({ path, label, icon: Icon }) => {
                       const active = location.pathname === path
                       return (
                         <Link key={path} to={path}
+                          aria-current={active ? 'page' : undefined}
                           className={clsx(
-                            'flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all relative',
+                            'flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all relative focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-inset',
                             active
                               ? 'bg-white/15 text-white'
-                              : 'text-red-100/80 hover:bg-white/10 hover:text-white'
+                              : 'text-white/85 hover:bg-white/10 hover:text-white'
                           )}>
-                          {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-white rounded-r" />}
-                          <Icon size={15} /> {label}
+                          {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-white rounded-r" aria-hidden="true" />}
+                          <Icon size={15} aria-hidden="true" /> {label}
                         </Link>
                       )
                     })}
@@ -163,24 +174,27 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <div>
                 <button
                   onClick={() => toggleGroup('Yönetim')}
-                  className="w-full flex items-center justify-between px-3 py-1 text-[10px] uppercase tracking-[0.15em] font-bold text-red-200/60 hover:text-white transition-colors">
+                  aria-expanded={isOpen}
+                  aria-controls="nav-group-admin"
+                  className="w-full flex items-center justify-between px-3 py-1 text-[11px] uppercase tracking-[0.15em] font-bold text-white/75 hover:text-white transition-colors focus:outline-none focus:text-white">
                   <span className={clsx(hasActive && 'text-white')}>Yönetim</span>
-                  <ChevronDown size={11} className={clsx('transition-transform', isOpen ? '' : '-rotate-90')} />
+                  <ChevronDown size={11} aria-hidden="true" className={clsx('transition-transform', isOpen ? '' : '-rotate-90')} />
                 </button>
                 {isOpen && (
-                  <div className="mt-1 space-y-0.5">
+                  <div id="nav-group-admin" className="mt-1 space-y-0.5">
                     {adminItems.map(({ path, label, icon: Icon }) => {
                       const active = location.pathname === path
                       return (
                         <Link key={path} to={path}
+                          aria-current={active ? 'page' : undefined}
                           className={clsx(
-                            'flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all relative',
+                            'flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all relative focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-inset',
                             active
                               ? 'bg-white/15 text-white'
-                              : 'text-red-100/80 hover:bg-white/10 hover:text-white'
+                              : 'text-white/85 hover:bg-white/10 hover:text-white'
                           )}>
-                          {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-white rounded-r" />}
-                          <Icon size={15} /> {label}
+                          {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-white rounded-r" aria-hidden="true" />}
+                          <Icon size={15} aria-hidden="true" /> {label}
                         </Link>
                       )
                     })}
@@ -199,14 +213,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-white text-sm font-medium truncate">{username}</div>
-              <div className="text-red-200/70 text-[11px] capitalize flex items-center gap-1">
+              <div className="text-white/75 text-[11px] capitalize flex items-center gap-1">
                 <Circle size={5} className="fill-emerald-400 text-emerald-600" />
                 {role}
               </div>
             </div>
             <button onClick={handleLogout}
               title="Çıkış Yap"
-              className="p-1.5 rounded-md text-red-200/70 hover:text-white hover:bg-white/10 transition-colors">
+              aria-label="Çıkış yap"
+              className="p-1.5 rounded-md text-white/80 hover:text-white hover:bg-white/10 transition-colors">
               <LogOut size={15} />
             </button>
           </div>
@@ -232,10 +247,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <Bell size={16} />
             <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#DC2626] animate-pulse-slow" />
           </button>
-          <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-slate-100 text-slate-500 border border-slate-200">v1.7.0</span>
+          <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-slate-100 text-slate-500 border border-slate-200" title="PolicyAnalysis: shadow rule detection (dormant/low-usage/too-broad/no-blocks/high-block-rate) + insight panel · Dalga 1 tamam (2026-05-18)">v1.7.9</span>
         </header>
 
-        <main className="flex-1 overflow-auto p-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto p-6 focus:outline-none">
           {children}
         </main>
       </div>

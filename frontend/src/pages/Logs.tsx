@@ -8,6 +8,8 @@ import {
   Filter, RotateCcw, FileText
 } from 'lucide-react'
 import DateFilter, { DateParams } from '../components/DateFilter'
+import SeverityBadge from '../components/SeverityBadge'
+import SavedQueryMenu from '../components/SavedQueryMenu'
 
 interface Options {
   actions: string[]
@@ -33,15 +35,6 @@ interface LogRow {
   sent_byte: number
   rcvd_byte: number
   raw_log: string
-}
-
-const SEVERITY_STYLE: Record<string, string> = {
-  critical: 'bg-red-100 text-red-700',
-  high:     'bg-orange-100 text-orange-700',
-  medium:   'bg-yellow-100 text-yellow-700',
-  low:      'bg-slate-100 text-ink-300',
-  info:     'bg-blue-500/10 text-blue-600',
-  information: 'bg-blue-500/10 text-blue-600',
 }
 
 const ACTION_STYLE = (a: string) =>
@@ -134,11 +127,11 @@ function RawLogRow({ raw }: { raw: string }) {
 export default function Logs() {
   const { selectedDevice } = useDeviceStore()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [dateP, setDateP] = useState<DateParams>({
-    date: new Date().toISOString().slice(0, 10),
-    hours: 24,
+    date: searchParams.get('date') || new Date().toISOString().slice(0, 10),
+    hours: Number(searchParams.get('hours')) || 24,
   })
 
   const [filters, setFilters] = useState({
@@ -149,11 +142,31 @@ export default function Logs() {
     action:   searchParams.get('action')   || '',
     log_type: searchParams.get('log_type') || '',
     app:      searchParams.get('app')      || '',
-    hours:    24,
+    hours:    Number(searchParams.get('hours')) || 24,
   })
 
   // Arama kutusu — birden fazla alana aynı anda
   const [searchQ, setSearchQ] = useState(searchParams.get('q') || '')
+
+  // filters + searchQ + dateP → URL'ye senkronize (saved view / paylaşılabilir link)
+  useEffect(() => {
+    const next = new URLSearchParams()
+    const writeIf = (k: string, v: string | number) => { if (v) next.set(k, String(v)) }
+    writeIf('src_ip',   filters.src_ip)
+    writeIf('dst_ip',   filters.dst_ip)
+    writeIf('hostname', filters.hostname)
+    writeIf('user',     filters.user)
+    writeIf('action',   filters.action)
+    writeIf('log_type', filters.log_type)
+    writeIf('app',      filters.app)
+    writeIf('q',        searchQ)
+    writeIf('date',     dateP.date || '')
+    if (dateP.hours && dateP.hours !== 24) next.set('hours', String(dateP.hours))
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, searchQ, dateP])
 
   const [options, setOptions] = useState<Options>({
     actions: [], log_types: [], users: [], apps: [], src_ips: [], hostnames: [],
@@ -228,7 +241,7 @@ export default function Logs() {
       {/* Başlık */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-3">
-          <FileText size={18} className="text-red-600" />
+          <FileText size={18} className="text-red-600" aria-hidden="true" />
           <h2 className="text-xl font-bold text-ink-100">Log Explorer</h2>
           {activeCount > 0 && (
             <span className="text-xs bg-red-50 text-red-600 px-2 py-0.5 rounded-full font-semibold border border-red-100">
@@ -241,10 +254,42 @@ export default function Logs() {
             <button
               onClick={resetAll}
               className="flex items-center gap-1.5 text-xs text-ink-400 hover:text-ink-300 transition-colors">
-              <RotateCcw size={12} />
+              <RotateCcw size={12} aria-hidden="true" />
               Sıfırla
             </button>
           )}
+          <SavedQueryMenu
+            currentParams={{
+              src_ip:   filters.src_ip,
+              dst_ip:   filters.dst_ip,
+              hostname: filters.hostname,
+              user:     filters.user,
+              action:   filters.action,
+              log_type: filters.log_type,
+              app:      filters.app,
+              q:        searchQ,
+              date:     dateP.date,
+              hours:    dateP.hours,
+            }}
+            onApply={(p) => {
+              // Kayıtlı görünüm seçildi — filter+searchQ+dateP'i geri yükle
+              setFilters({
+                src_ip:   p.src_ip   || '',
+                dst_ip:   p.dst_ip   || '',
+                hostname: p.hostname || '',
+                user:     p.user     || '',
+                action:   p.action   || '',
+                log_type: p.log_type || '',
+                app:      p.app      || '',
+                hours:    Number(p.hours) || 24,
+              })
+              setSearchQ(p.q || '')
+              setDateP({
+                date:  p.date || new Date().toISOString().slice(0, 10),
+                hours: Number(p.hours) || 24,
+              })
+            }}
+          />
           <span className="text-xs text-ink-400 tabular-nums">
             {total.toLocaleString('tr-TR')} kayıt
           </span>
@@ -409,7 +454,7 @@ export default function Logs() {
                     {/* Severity */}
                     <td className="px-3 py-2 whitespace-nowrap">
                       {l.severity
-                        ? <Badge label={l.severity} cls={SEVERITY_STYLE[l.severity.toLowerCase()] || 'bg-slate-100 text-ink-300'} />
+                        ? <SeverityBadge level={l.severity} raw />
                         : <span className="text-ink-500">—</span>}
                     </td>
 

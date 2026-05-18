@@ -90,62 +90,82 @@ export default function Login() {
             <p className="text-ink-400 text-xs mt-1">Oturum açmak için kimlik bilgilerinizi girin</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
-              <label className="kpi-label text-[10px] mb-1.5 flex items-center gap-1.5">
-                <User size={11} /> Kullanıcı Adı
+              <label htmlFor="login-username" className="kpi-label text-[10px] mb-1.5 flex items-center gap-1.5">
+                <User size={11} aria-hidden="true" /> Kullanıcı Adı
               </label>
               <input
-                type="text" value={username} onChange={e => setUser(e.target.value)}
+                id="login-username"
+                name="username"
+                type="text" autoComplete="username"
+                value={username} onChange={e => setUser(e.target.value)}
                 disabled={locked}
                 className="input-dark"
                 placeholder="admin"
+                aria-invalid={!!error && !locked}
+                aria-describedby={error ? 'login-error' : undefined}
                 required
               />
             </div>
 
             <div>
-              <label className="kpi-label text-[10px] mb-1.5 flex items-center gap-1.5">
-                <Lock size={11} /> Şifre
+              <label htmlFor="login-password" className="kpi-label text-[10px] mb-1.5 flex items-center gap-1.5">
+                <Lock size={11} aria-hidden="true" /> Şifre
               </label>
               <input
-                type="password" value={password} onChange={e => setPass(e.target.value)}
+                id="login-password"
+                name="password"
+                type="password" autoComplete="current-password"
+                value={password} onChange={e => setPass(e.target.value)}
                 disabled={locked}
                 className="input-dark"
                 placeholder="••••••••"
+                aria-invalid={!!error && !locked}
+                aria-describedby={error ? 'login-error' : undefined}
                 required
               />
             </div>
 
             <div>
-              <label className="kpi-label text-[10px] mb-1.5 flex items-center gap-1.5">
-                <KeyRound size={11} /> Güvenlik Kodu
+              <label htmlFor="login-captcha" className="kpi-label text-[10px] mb-1.5 flex items-center gap-1.5">
+                <KeyRound size={11} aria-hidden="true" /> Güvenlik Kodu
               </label>
               <div className="flex items-center gap-2 mb-2">
-                <div className="flex-1 bg-slate-100 border border-slate-200 rounded-lg px-4 py-2.5 text-center font-mono text-lg font-bold text-ink-100 tracking-widest select-none">
+                <div
+                  id="login-captcha-question"
+                  aria-label={captcha ? `Güvenlik sorusu: ${captcha.question}` : 'Güvenlik sorusu yükleniyor'}
+                  className="flex-1 bg-slate-100 border border-slate-200 rounded-lg px-4 py-2.5 text-center font-mono text-lg font-bold text-ink-100 tracking-widest select-none">
                   {captcha ? captcha.question : '— — —'}
                 </div>
-                <button type="button" onClick={fetchCaptcha} title="Yeni kod"
+                <button type="button" onClick={fetchCaptcha}
+                  aria-label="Yeni güvenlik kodu yükle"
                   className="p-2.5 rounded-lg border border-slate-200 text-ink-400 hover:text-accent hover:border-red-400 hover:bg-red-50 transition-all">
-                  <RefreshCw size={15} />
+                  <RefreshCw size={15} aria-hidden="true" />
                 </button>
               </div>
               <input
-                type="number" value={answer} onChange={e => setAnswer(e.target.value)}
+                id="login-captcha"
+                name="captcha"
+                type="number" inputMode="numeric"
+                value={answer} onChange={e => setAnswer(e.target.value)}
                 disabled={locked}
                 placeholder="Sonucu yazın"
                 className="input-dark"
+                aria-describedby="login-captcha-question"
+                aria-invalid={!!error && !locked}
                 required
               />
             </div>
 
             {error && (
-              <div className={`text-sm rounded-lg px-3 py-2.5 border flex items-start gap-2 ${
+              <div id="login-error" role="alert" aria-live="assertive"
+                className={`text-sm rounded-lg px-3 py-2.5 border flex items-start gap-2 ${
                 locked
                   ? 'text-amber-700 bg-amber-50 border-amber-200'
                   : 'text-[#DC2626] bg-red-50 border-red-300'
               }`}>
-                <span className="font-mono text-[10px] mt-0.5">⚠</span>
+                <span className="font-mono text-[10px] mt-0.5" aria-hidden="true">⚠</span>
                 <span>{error}</span>
               </div>
             )}
@@ -164,8 +184,8 @@ export default function Login() {
 
         {/* Footer */}
         <div className="mt-6 flex flex-col items-center gap-1">
-          <p className="text-ink-500 text-[11px] font-mono">FortiLens v1.0.0</p>
-          <p className="text-ink-500 text-[11px]">Open Source · MIT License</p>
+          <p className="text-ink-500 text-[11px] font-mono">FortiLens v1.7.9</p>
+          <p className="text-ink-500 text-[11px]">Smart Güneş Teknolojileri © 2026</p>
         </div>
       </div>
     </div>

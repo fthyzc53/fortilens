@@ -65,7 +65,7 @@ export default function Devices() {
               <input
                 value={form.device_id}
                 onChange={e => setForm(f => ({ ...f, device_id: e.target.value.toLowerCase() }))}
-                placeholder="ör: tr-smrt-gbz-fw-2"
+                placeholder="ör: fw-branch-01"
                 className="mt-1 w-full bg-surface-1 border border-slate-200 text-sm text-ink-100 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent"
               />
               <p className="mt-1 text-xs text-ink-400">FortiGate'deki <span className="font-mono">devname</span> alanını küçük harfle girin (ör: set hostname üzerindeki değer)</p>

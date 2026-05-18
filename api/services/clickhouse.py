@@ -56,11 +56,16 @@ def get_dashboard_stats(device_id: Optional[str], hours: int = 24, date: Optiona
 
     row = client.query(f"""
         SELECT
-            count()                             AS total_sessions,
+            count()                              AS total_sessions,
             countIf(action IN ('deny','drop','block','blocked','reset')) AS blocked,
             sum(sent_delta + rcvd_delta)         AS total_bytes,
-            uniq(src_ip)                        AS unique_ips,
-            uniq(user)                          AS unique_users
+            uniq(src_ip)                         AS unique_ips,
+            uniq(user)                           AS unique_users,
+            -- WAN egress: dst_interface 'wan' ile başlayan kayıtlarda sent_delta
+            -- (FortiGate'te wan1/wan2 — internet çıkışı). Memory: kümülatif değil delta.
+            sumIf(sent_delta, startsWith(lower(dst_interface), 'wan')) AS wan_egress_bytes,
+            -- Tehdit olayları (severity high/critical UTM)
+            countIf(severity IN ('high','critical') AND log_type = 'utm') AS threat_count
         FROM {settings.clickhouse_database}.logs
         WHERE {time_sql}
           AND log_subtype = 'forward'
@@ -68,11 +73,13 @@ def get_dashboard_stats(device_id: Optional[str], hours: int = 24, date: Optiona
     """, parameters=params).first_row
 
     return {
-        'total_sessions': row[0],
-        'blocked':        row[1],
-        'total_bytes':    row[2],
-        'unique_ips':     row[3],
-        'unique_users':   row[4],
+        'total_sessions':   row[0],
+        'blocked':          row[1],
+        'total_bytes':      row[2],
+        'unique_ips':       row[3],
+        'unique_users':     row[4],
+        'wan_egress_bytes': row[5] or 0,
+        'threat_count':     row[6] or 0,
     }
 
 
@@ -477,13 +484,17 @@ def get_threats(device_id: Optional[str], hours: int = 24, severity: Optional[st
         **base_params, 'limit': limit, 'offset': offset
     }).result_rows
 
+    from .mitre import classify_threat
+
     return {
         'total': total,
         'data': [
             {'timestamp': str(r[0]), 'device_id': r[1], 'severity': r[2],
              'action': r[3], 'src_ip': r[4], 'dst_ip': r[5], 'user': r[6],
              'threat': r[7], 'threat_level': r[8], 'app': r[9],
-             'hostname': r[10], 'utm_action': r[11], 'log_type': r[12]}
+             'hostname': r[10], 'utm_action': r[11], 'log_type': r[12],
+             # MITRE ATT&CK technique etiketleri — pattern matching ile
+             'mitre': classify_threat(r[7], r[9], r[12])}
             for r in rows
         ]
     }
@@ -707,6 +718,100 @@ def get_recent_threats(device_id: Optional[str], limit: int = 8) -> list[dict]:
 
 
 # ─── Policy Analysis ────────────────────────────────────────────────────────
+
+def get_policy_insights(device_id: Optional[str], hours: int = 24, compare_hours: int = 168) -> dict:
+    """Policy optimizasyon önerileri:
+      - dormant: uzun pencerede hit alıp kısa pencerede 0 hit (gölgede kalan kural)
+      - low_usage: kısa pencerede <10 hit (devre dışı bırakılabilir adayı)
+      - too_broad: çok fazla src/dst/app çeşitliliği (any-any benzeri kural)
+      - no_blocks: hit>100 ama blocked=0 (izin-only, denetim eksik)
+      - high_block_rate: blocked >= %90 hit (muhtemelen yanlış konfig, ya da koruma kuralı)
+    """
+    device_filter = "AND device_id = {device_id:String}" if device_id else ""
+    client = get_client()
+    params = {'hours': hours, 'compare_hours': compare_hours, 'device_id': device_id or ''}
+
+    # Tek query'de iki pencere — short window (hours) ve long window (compare_hours)
+    rows = client.query(f"""
+        SELECT
+            policy_name,
+            policy_id,
+            countIf(timestamp >= now() - INTERVAL {{hours:Int32}} HOUR)                       AS hits_short,
+            countIf(timestamp >= now() - INTERVAL {{compare_hours:Int32}} HOUR)                AS hits_long,
+            countIf(timestamp >= now() - INTERVAL {{hours:Int32}} HOUR
+                    AND action IN ('deny','drop','block','blocked','reset'))                   AS blocked_short,
+            uniqIf(src_ip,  timestamp >= now() - INTERVAL {{compare_hours:Int32}} HOUR)       AS unique_src,
+            uniqIf(dst_ip,  timestamp >= now() - INTERVAL {{compare_hours:Int32}} HOUR)       AS unique_dst,
+            uniqIf(app,     timestamp >= now() - INTERVAL {{compare_hours:Int32}} HOUR
+                            AND app != '')                                                     AS unique_apps,
+            sumIf(sent_delta + rcvd_delta,
+                  timestamp >= now() - INTERVAL {{hours:Int32}} HOUR)                          AS bytes_short
+        FROM {settings.clickhouse_database}.logs
+        WHERE timestamp >= now() - INTERVAL {{compare_hours:Int32}} HOUR
+          AND log_subtype = 'forward'
+          AND policy_name != ''
+          {device_filter}
+        GROUP BY policy_name, policy_id
+        HAVING hits_long > 0
+        ORDER BY hits_long DESC
+    """, parameters=params).result_rows
+
+    insights = []
+    for r in rows:
+        policy_name, policy_id, hits_s, hits_l, blocked_s, uniq_src, uniq_dst, uniq_apps, bytes_s = r
+        flags: list[str] = []
+        block_rate = (blocked_s / hits_s) if hits_s > 0 else 0
+
+        # Dormant: uzun pencerede var, kısa pencerede 0 — gölgede kalmış
+        if hits_l >= 50 and hits_s == 0:
+            flags.append('dormant')
+        # Low usage: kısa pencerede çok az
+        elif hits_s > 0 and hits_s < 10 and hits_l >= 100:
+            flags.append('low_usage')
+
+        # Too broad: çok fazla farklı kaynak/hedef/uygulama
+        if uniq_src >= 100 and uniq_dst >= 100 and uniq_apps >= 20:
+            flags.append('too_broad')
+
+        # No blocks: yoğun policy ama hiç engelleme yok
+        if hits_s >= 100 and blocked_s == 0:
+            flags.append('no_blocks')
+
+        # High block rate: %90+ engel — yanlış konfig veya koruma kuralı
+        if hits_s >= 50 and block_rate >= 0.90:
+            flags.append('high_block_rate')
+
+        if flags:
+            insights.append({
+                'policy_name': policy_name,
+                'policy_id': policy_id,
+                'hits_short': hits_s,
+                'hits_long': hits_l,
+                'blocked_short': blocked_s,
+                'block_rate': round(block_rate * 100, 1),
+                'unique_src': uniq_src,
+                'unique_dst': uniq_dst,
+                'unique_apps': uniq_apps,
+                'bytes_short': bytes_s,
+                'flags': flags,
+            })
+
+    # Özet sayım
+    summary = {
+        'total_with_issues': len(insights),
+        'by_flag': {
+            'dormant':         sum(1 for i in insights if 'dormant' in i['flags']),
+            'low_usage':       sum(1 for i in insights if 'low_usage' in i['flags']),
+            'too_broad':       sum(1 for i in insights if 'too_broad' in i['flags']),
+            'no_blocks':       sum(1 for i in insights if 'no_blocks' in i['flags']),
+            'high_block_rate': sum(1 for i in insights if 'high_block_rate' in i['flags']),
+        },
+        'compare_hours': compare_hours,
+        'window_hours': hours,
+    }
+
+    return {'summary': summary, 'insights': insights}
+
 
 def get_policy_stats(device_id: Optional[str], hours: int = 24, limit: int = 50, date: Optional[str] = None) -> list[dict]:
     device_filter = "AND device_id = {device_id:String}" if device_id else ""
@@ -1047,6 +1152,230 @@ def get_host_detail(device_id: Optional[str], ip: str,
             for r in rows
         ]
     }
+
+
+# ─── Host inspect: risk score / timeline / peers ────────────────────────────
+
+def get_host_risk_score(device_id: Optional[str], ip: str, hours: int = 24) -> dict:
+    """0-100 risk skoru + skoru oluşturan faktörler.
+
+    Formül (max katkıları):
+      anomaly_count   × 10 → cap 30
+      threat_events   × 8  → cap 20
+      blocked_ratio   × 20 (oran 0-1)
+      after_hours_pct × 10 (22:00-06:00 trafik yüzdesi 0-1)
+      unique_dst > 100 → +10
+      bytes > 5GB → +10
+    """
+    device_filter = "AND device_id = {device_id:String}" if device_id else ""
+    client = get_client()
+    params = {'hours': hours, 'ip': ip, 'device_id': device_id or ''}
+
+    # Tek query'de tüm faktörler
+    row = client.query(f"""
+        SELECT
+            count()                                                                AS sessions,
+            countIf(action IN ('deny','drop','block','blocked','reset'))           AS blocked,
+            sum(sent_delta + rcvd_delta)                                            AS bytes,
+            uniq(dst_ip)                                                            AS unique_dst,
+            countIf(severity IN ('high','critical') AND log_type = 'utm')           AS threat_events,
+            countIf(toHour(timestamp) >= 22 OR toHour(timestamp) < 6)               AS after_hours_sessions,
+            uniq(dst_port)                                                          AS unique_ports
+        FROM {settings.clickhouse_database}.logs
+        WHERE timestamp >= now() - INTERVAL {{hours:Int32}} HOUR
+          AND src_ip = {{ip:String}}
+          {device_filter}
+    """, parameters=params).first_row
+
+    if not row or row[0] == 0:
+        return {
+            'score': 0, 'level': 'unknown',
+            'factors': [],
+            'asset_class': 'unknown',
+            'sessions': 0,
+        }
+
+    sessions, blocked, total_bytes, unique_dst, threat_events, after_hours, unique_ports = row
+
+    # Anomali sayısı — anomalies tablosundan
+    anom_row = client.query(f"""
+        SELECT count() AS anom_count, max(severity) AS max_sev
+        FROM {settings.clickhouse_database}.anomalies
+        WHERE timestamp >= now() - INTERVAL {{hours:Int32}} HOUR
+          AND src_ip = {{ip:String}}
+    """, parameters={'hours': hours, 'ip': ip}).first_row
+    anomaly_count = anom_row[0] if anom_row else 0
+
+    # Faktör hesaplamaları
+    blocked_ratio   = (blocked / sessions) if sessions > 0 else 0
+    after_hours_pct = (after_hours / sessions) if sessions > 0 else 0
+
+    factors = []
+    score = 0.0
+
+    if anomaly_count > 0:
+        v = min(anomaly_count * 10, 30)
+        score += v
+        factors.append({'name': 'Anomali tespiti', 'value': anomaly_count, 'weight': round(v, 1)})
+
+    if threat_events > 0:
+        v = min(threat_events * 8, 20)
+        score += v
+        factors.append({'name': 'Yüksek/kritik tehdit', 'value': threat_events, 'weight': round(v, 1)})
+
+    if blocked_ratio > 0.05:  # %5+ engel oranı kayda değer
+        v = round(blocked_ratio * 20, 1)
+        score += v
+        factors.append({'name': 'Engel oranı', 'value': f'%{blocked_ratio*100:.1f}', 'weight': v})
+
+    if after_hours_pct > 0.20:  # mesai dışı trafik anlamlı
+        v = round(after_hours_pct * 10, 1)
+        score += v
+        factors.append({'name': 'Mesai dışı trafik', 'value': f'%{after_hours_pct*100:.1f}', 'weight': v})
+
+    if unique_dst > 100:
+        score += 10
+        factors.append({'name': 'Çok fazla hedef IP', 'value': unique_dst, 'weight': 10})
+
+    if total_bytes > 5 * 1024**3:  # > 5 GB
+        score += 10
+        factors.append({'name': 'Yüksek trafik hacmi', 'value': f'{total_bytes / 1024**3:.1f} GB', 'weight': 10})
+
+    score = min(score, 100)
+
+    # Seviye
+    if score >= 70:   level = 'critical'
+    elif score >= 40: level = 'high'
+    elif score >= 20: level = 'medium'
+    elif score > 0:   level = 'low'
+    else:             level = 'safe'
+
+    # Basit asset class (heuristic)
+    if unique_ports >= 10 and sessions > 1000:
+        asset_class = 'server'
+    elif unique_ports >= 5:
+        asset_class = 'workstation'
+    elif unique_ports <= 2 and sessions > 100:
+        asset_class = 'iot'
+    else:
+        asset_class = 'unknown'
+
+    return {
+        'score': round(score),
+        'level': level,
+        'asset_class': asset_class,
+        'sessions': sessions,
+        'factors': factors,
+    }
+
+
+def get_host_timeline(device_id: Optional[str], ip: str, hours: int = 24) -> list[dict]:
+    """Host için birleşik olay zaman çizelgesi: anomali + yüksek tehdit + büyük transferler."""
+    device_filter = "AND device_id = {device_id:String}" if device_id else ""
+    client = get_client()
+
+    events: list[dict] = []
+
+    # Anomaliler
+    try:
+        rows = client.query(f"""
+            SELECT timestamp, anomaly_type, severity, score, detail
+            FROM {settings.clickhouse_database}.anomalies
+            WHERE timestamp >= now() - INTERVAL {{hours:Int32}} HOUR
+              AND src_ip = {{ip:String}}
+            ORDER BY timestamp DESC
+            LIMIT 30
+        """, parameters={'hours': hours, 'ip': ip}).result_rows
+        for r in rows:
+            events.append({
+                'timestamp': str(r[0]),
+                'type': 'anomaly',
+                'subtype': r[1],
+                'severity': r[2],
+                'score': r[3],
+                'title': f'Anomali: {r[1]}',
+                'detail': r[4],
+            })
+    except Exception:
+        pass  # anomalies tablosu yoksa atla
+
+    # Yüksek/kritik tehditler
+    rows = client.query(f"""
+        SELECT timestamp, severity, threat, dst_ip, app, action
+        FROM {settings.clickhouse_database}.threats
+        WHERE timestamp >= now() - INTERVAL {{hours:Int32}} HOUR
+          AND src_ip = {{ip:String}}
+          AND severity IN ('high','critical')
+          {device_filter}
+        ORDER BY timestamp DESC
+        LIMIT 30
+    """, parameters={'hours': hours, 'ip': ip, 'device_id': device_id or ''}).result_rows
+    for r in rows:
+        events.append({
+            'timestamp': str(r[0]),
+            'type': 'threat',
+            'subtype': r[2] or 'utm',
+            'severity': r[1],
+            'title': f'Tehdit: {r[2] or "UTM signature"}',
+            'detail': f'{r[5]} · {r[4] or "—"} · → {r[3]}',
+        })
+
+    # Büyük transferler — tek session > 100 MB
+    rows = client.query(f"""
+        SELECT timestamp, sent_byte, rcvd_byte, dst_ip, app, dst_port
+        FROM {settings.clickhouse_database}.logs
+        WHERE timestamp >= now() - INTERVAL {{hours:Int32}} HOUR
+          AND src_ip = {{ip:String}}
+          AND log_subtype = 'forward'
+          AND (sent_byte + rcvd_byte) > 100 * 1024 * 1024
+          {device_filter}
+        ORDER BY (sent_byte + rcvd_byte) DESC
+        LIMIT 20
+    """, parameters={'hours': hours, 'ip': ip, 'device_id': device_id or ''}).result_rows
+    for r in rows:
+        sent, rcvd = r[1] or 0, r[2] or 0
+        total_mb = (sent + rcvd) / 1024 / 1024
+        events.append({
+            'timestamp': str(r[0]),
+            'type': 'large_transfer',
+            'subtype': r[4] or 'unknown',
+            'severity': 'high' if total_mb > 1024 else 'medium',
+            'title': f'Büyük transfer: {total_mb:.0f} MB',
+            'detail': f'↗ {sent/1024/1024:.0f} MB / ↙ {rcvd/1024/1024:.0f} MB · {r[4] or "—"} · → {r[3]}:{r[5]}',
+        })
+
+    # En son ilk görülme
+    events.sort(key=lambda e: e['timestamp'], reverse=True)
+    return events[:60]
+
+
+def get_host_top_peers(device_id: Optional[str], ip: str, hours: int = 24, limit: int = 10) -> list[dict]:
+    """Bu host en çok hangi IP'lerle konuşmuş? Top dst_ip listesi."""
+    device_filter = "AND device_id = {device_id:String}" if device_id else ""
+    client = get_client()
+    rows = client.query(f"""
+        SELECT
+            dst_ip,
+            any(hostname) AS hostname,
+            count()       AS sessions,
+            sum(sent_delta + rcvd_delta) AS bytes,
+            countIf(action IN ('deny','drop','block','blocked','reset')) AS blocked,
+            uniq(dst_port) AS unique_ports
+        FROM {settings.clickhouse_database}.logs
+        WHERE timestamp >= now() - INTERVAL {{hours:Int32}} HOUR
+          AND src_ip = {{ip:String}}
+          AND dst_ip != ''
+          AND dst_ip != '0.0.0.0'
+          {device_filter}
+        GROUP BY dst_ip
+        ORDER BY bytes DESC
+        LIMIT {{limit:Int32}}
+    """, parameters={'hours': hours, 'ip': ip, 'device_id': device_id or '', 'limit': limit}).result_rows
+    return [
+        {'dst_ip': r[0], 'hostname': r[1], 'sessions': r[2],
+         'bytes': r[3], 'blocked': r[4], 'unique_ports': r[5]}
+        for r in rows
+    ]
 
 
 def get_vpn_users(device_id: Optional[str], hours: int = 24, search: str = '', date: Optional[str] = None) -> list[dict]:

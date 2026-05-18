@@ -130,3 +130,14 @@ async def policy_stats(
     _: User = Depends(get_current_user)
 ):
     return ch.get_policy_stats(device_id, hours, limit, date)
+
+
+@router.get('/policy-insights')
+async def policy_insights(
+    device_id: Optional[str] = Query(None),
+    hours: int = Query(24, ge=1, le=168, description='Kısa pencere (varsayılan 24h)'),
+    compare_hours: int = Query(168, ge=24, le=720, description='Uzun pencere (varsayılan 7g)'),
+    _: User = Depends(get_current_user)
+):
+    """Shadow rule / dormant / too-broad / no-blocks policy tespiti."""
+    return ch.get_policy_insights(device_id, hours, compare_hours)

@@ -15,7 +15,10 @@ class AlertRule(Base):
     # Metrik örnekleri: threat_count, blocked_count, bandwidth_gb
     threshold: Mapped[float] = mapped_column(Float, nullable=False)
     window_minutes: Mapped[int] = mapped_column(Integer, default=60)
-    email: Mapped[str] = mapped_column(String(256), nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String(256))  # v1.7.5: opsiyonel — çoklu kanal
+    slack_webhook:   Mapped[Optional[str]] = mapped_column(String(512))  # https://hooks.slack.com/...
+    teams_webhook:   Mapped[Optional[str]] = mapped_column(String(512))  # MS Teams Incoming Webhook
+    generic_webhook: Mapped[Optional[str]] = mapped_column(String(512))  # POST {payload} JSON
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_triggered: Mapped[Optional[datetime]] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

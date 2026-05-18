@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .core.config import settings
 from .core.database import init_db
-from .routers import auth, devices, dashboard, reports, security, logs, alerts, inspect, ioc, live
+from .routers import auth, devices, dashboard, reports, security, logs, alerts, inspect, ioc, live, saved_queries
 from .services.alerting import start_scheduler, stop_scheduler
 from .services.anomaly import run_detection
 
@@ -42,13 +42,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title='FortiLens API',
-    version='1.6.1',
+    version='1.7.9',
     lifespan=lifespan,
 )
 
 _cors_origins = [o.strip() for o in settings.cors_allowed_origins.split(',') if o.strip()]
 if not _cors_origins:
-    _cors_origins = ['http://localhost', 'http://localhost:80']
+    _cors_origins = ['http://localhost', 'http://127.0.0.1']
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
@@ -59,7 +59,7 @@ app.add_middleware(
 
 for router in [auth.router, devices.router, dashboard.router,
                reports.router, security.router, logs.router, alerts.router,
-               inspect.router, ioc.router, live.router]:
+               inspect.router, ioc.router, live.router, saved_queries.router]:
     app.include_router(router)
 
 
